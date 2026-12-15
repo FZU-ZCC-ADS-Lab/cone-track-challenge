@@ -1,0 +1,1 @@
+黑盒模块 (.pyd / .pyc) 绑定 Windows x64 + Python 3.14.x，请使用相同平台与 Python 主次版本运行。
