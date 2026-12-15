@@ -37,7 +37,8 @@ cone-track-challenge/
 │   └── esc_plant.pyc             # [黑盒] 电调驱动模型
 └── homework/cone_track/
     ├── 说明.md                    # 任务说明、接口、坐标系与规则
-    ├── accept.py                 # 分组验收与轨迹出图工具
+    ├── accept.py                 # 分组验收、轨迹出图与回放/视频导出工具
+    ├── video_template.py         # 浅色主题视频模板（路径按速度着色 + 3 核心同步图表）
     ├── baseline.py               # 最小接口示范控制器
     ├── tracks.py                 # 赛道加载与分组接口
     ├── tracks/                   # [开放] 6 条赛道数据（JSON）
@@ -73,11 +74,16 @@ class Controller:
 
 ## 验收方式与标准
 
-按 `AC`、`BD`、`real` 三组共 6 条赛道统一验收：
+按 `AC`、`BD`、`real` 三组共 6 条赛道统一验收（支持同时导出轨迹图、验收 JSON、回放模板与浅色速度着色视频）：
 
 ```bash
-python -m homework.cone_track.accept <你的模块路径> --tracks AC BD real --seeds 10 --png out/accept --json out/accept.json
+python -m homework.cone_track.accept <你的模块路径> --tracks AC BD real --seeds 10 --png out/accept --json out/accept.json --video out/video
 ```
 
 - **通过门槛**：总通过率需达到 **70% 及以上**（默认 6 赛道 × 10 种子 = 60 局中至少完赛 42 局）。
 - **成绩排序**：达到通过率门槛后，依次比较**完赛率**、**两圈综合成绩时间（两圈用时 + 黄胶带压线罚时，每圈压线 +10 s）**与**离障最近安全余量**。技术路线完全开放，无标准答案。
+- **视频模板二次渲染**：`--video`（或 `--replay out/replay`）会为每条赛道导出代表局的 `*.replay.json` 模板数据，也可直接用内置浅色模板独立重渲染或自行修改 `video_template.py`：
+
+```bash
+python -m homework.cone_track.video_template out/video/A.replay.json -o out/video/A.mp4
+```

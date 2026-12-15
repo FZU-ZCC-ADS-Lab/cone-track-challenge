@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from homework.cone_track import tracks as T
 from homework.cone_track.sim import run
+from homework.cone_track.video_template import export_replay, render_replay
 SEED0 = 20261209
 
 def draw(track: T.Track, results: list, out: Path):
@@ -43,6 +44,12 @@ def _agg(res: list[dict]) -> dict:
     ok = [r for r in res if r['ok']]
     return dict(passed=len(ok), total=len(res), median_time=round(float(np.median([r['time'] for r in ok])), 2) if ok else None, median_score=round(float(np.median([r['score_time'] for r in ok])), 2) if ok else None, tape_penalized=sum((r['tape_penalty_s'] > 0 for r in ok)), fails={w: sum((r['result'] == w for r in res)) for w in sorted({r['result'] for r in res} - {'finished'})})
 
+def _pick_representative(res: list[dict]) -> dict:
+    ok = [r for r in res if r['ok']]
+    if ok:
+        return min(ok, key=lambda r: r['score_time'])
+    return max(res, key=lambda r: r['progress_m'])
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='任务 3 锥桶赛道分组验收')
     ap.add_argument('module', help='含 Controller 类的模块, 如 homework.cone_track.baseline')
@@ -50,16 +57,19 @@ def main(argv=None):
     ap.add_argument('--tracks', nargs='+', default=['AC', 'BD', 'real'], help='赛道名或分组名 (AC / BD / real / all / A / B / C / D / real_1121 / real_1206)')
     ap.add_argument('--png', default='', help='出俯视轨迹图的目录')
     ap.add_argument('--json', default='', help='逐局结果与分组汇总写到此文件')
+    ap.add_argument('--replay', default='', help='导出每条赛道代表局回放模板 JSON 的目录')
+    ap.add_argument('--video', default='', help='使用浅色模板直接渲染每条赛道代表局 MP4 视频的目录')
     a = ap.parse_args(argv)
     track_names = T.expand_tracks(a.tracks)
     mod = importlib.import_module(a.module)
     rows, by_track, by_group_rows = ([], {}, {})
+    need_rec = bool(a.replay or a.video)
     for name in track_names:
         tr = T.load(name)
         res = []
         for k in range(a.seeds):
             t0 = time.time()
-            r = run(mod.Controller(), tr, SEED0 + k, trace=bool(a.png))
+            r = run(mod.Controller(), tr, SEED0 + k, trace=bool(a.png), record=need_rec)
             r['wall_s'] = round(time.time() - t0, 1)
             res.append(r)
             drop_pct = 100.0 * r['lidar_dropped'] / max(1, r['lidar_dropped'] + r['lidar_emitted'])
@@ -68,7 +78,14 @@ def main(argv=None):
         by_group_rows.setdefault(tr.group, []).extend(res)
         if a.png:
             draw(tr, res, Path(a.png) / f'{name}.png')
-        rows += [{k: v for k, v in r.items() if k != 'path'} for r in res]
+        if need_rec and res:
+            rep = _pick_representative(res)
+            rep_dir = Path(a.replay) if a.replay else Path(a.video)
+            rep_path = export_replay(tr, rep, rep_dir / f'{name}.replay.json')
+            if a.video:
+                mp4_path = render_replay(rep_path, Path(a.video) / f'{name}.mp4')
+                print(f'  -> video saved: {mp4_path}')
+        rows += [{k: v for k, v in r.items() if k not in ('path', 'telemetry')} for r in res]
     by_group = {g: _agg(rs) for g, rs in by_group_rows.items()}
     summary = dict(groups=by_group, tracks=by_track, overall=_agg(rows))
     print(json.dumps(summary, ensure_ascii=False, indent=2))
